@@ -1,16 +1,25 @@
 {% extends "base.html" %}
 
 {% block content %}
-    <h1>🔒 Saturn Secrets - Secure One-Time View</h1>
-    {% if error %}
-        <h2 style="color: red;">{{ error }}</h2>
-    {% else %}
-        <h2>Your Secret Content:</h2>
-        <div class="secret-box">{{ secret_text }}</div>
-        <br>
-        <p><strong>Notice: </strong>This data has been completely wiped out from the database. Refreshing the page will result in an error.</p>
-    {% endif %}
+<h1>🔒 Saturn Secrets - Secure One-Time View</h1>
+{% if error %}
+<h2 style="color: red;">{{ error }}</h2>
+{% endif %}
 
-    <br>
-    <a href="/">Create a new secret</a>
+{% if show_password_form %}
+<form method="POST">
+    <label for="password">Enter password to View Secret:</label><br>
+    <input type="password" id="password" name="password" required placeholder="Secret password">
+    <button type="submit">Unlock Secret</button>
+</form>
+{% elif secret_text %}
+<h2>Your Secret Content:</h2>
+<div class="secret-box">{{ secret_text }}</div>
+<br>
+<p><strong>Notice: </strong>This data has been completely wiped out from the database. Refreshing the page will result
+    in an error.</p>
+{% endif %}
+
+<br>
+<a href="/">Create a new secret</a>
 {% endblock %}
