@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="{{ 'dark' if dark_mode else 'light' }}">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -27,13 +28,18 @@
             margin: 0 auto;
             padding: 1rem;
         }
-        header a { margin-right: 12px; }
+
+        header a {
+            margin-right: 12px;
+        }
+
         .settings-box {
             padding: 15px;
             border: 1px solid var(--pico-muted-border-color);
             border-radius: 8px;
             margin-bottom: 1.5rem;
         }
+
         .secret-box {
             padding: 15px;
             border-left: 5px solid #facc15;
@@ -43,15 +49,16 @@
         }
     </style>
 </head>
+
 <body>
     <header>
         <strong style="color: #facc15; margin-right: 15px;">🪐 Saturn Secrets</strong>
         <a href="/">Create Secret</a>
         {% if not authorized %}
-            <a href="/login">Login</a>
-            <a href="/register">Register</a>
+        <a href="/login">Login</a>
+        <a href="/register">Register</a>
         {% else %}
-            <a href="/dashboard">ST</a>
+        <a href="/dashboard">ST</a>
         {% endif %}
         <hr>
     </header>
@@ -62,7 +69,8 @@
 
     <footer>
         <hr>
-        <small>Contact / Support: @trid_doe (Telegram)</small>
+        <small>Contact / Support: https://t.me/trid147 (Telegram) https://github.com/trid147 (GitHub)</small>
     </footer>
 </body>
+
 </html>
