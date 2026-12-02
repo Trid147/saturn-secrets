@@ -32,7 +32,7 @@
         src: .env
         dest: /root/saturn-secrets/.env
         mode: "0600"
-    
+
     - name: Pull latest version from GitHub
       command:
         cmd: podman-compose pull
@@ -69,6 +69,6 @@
 
     - name: Obtain and configure free Let's Encrypt HTTPS certificate
       command:
-        cmd: certbot --nginx -d saturn-secrets.ru -d www.saturn-secrets.ru --non-interactive --agree-tos -m tttttddddd@gmail.com --redirect
+        cmd: certbot --nginx -d saturn-secrets.ru -d www.saturn-secrets.ru --non-interactive --agree-tos -m tttttddddd018@gmail.com --redirect
       args:
         creates: /etc/letsencrypt/live/saturn-secrets.ru/fullchain.pem

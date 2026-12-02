@@ -11,6 +11,7 @@ class Secret(Base):
     expires_at = Column(DateTime, nullable=True, default=None)
     whitelist = Column(String, nullable=True, default=None)
     blacklist = Column(String, nullable=True, default=None)
+    hashed_password = Column(String, nullable=True, default=None)
 
 class User(Base):
     __tablename__ = 'user'
