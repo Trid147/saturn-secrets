@@ -1,5 +1,5 @@
 from datetime import timedelta, datetime, timezone
-from typing import Literal
+from typing import Literal, Optional
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from cryptography.fernet import Fernet
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -62,6 +62,41 @@ def format_expiration_time(expires_at) -> str:
 
 template_env.globals['format_expiration_time'] = format_expiration_time
 
+def validate_secret(request: Request, secret_id: str, db: Session) -> tuple[models.Secret | None, str | None]:
+    db_secret = db.query(models.Secret).filter(models.Secret.id == secret_id).first()
+
+    if not db_secret:
+        return None, 'This secret has already been destroyed or never existed!'
+
+    expire_time = db_secret.expires_at
+
+    if expire_time is not None:
+        if expire_time.tzinfo is None:
+            expire_time = expire_time.replace(tzinfo=timezone.utc)
+
+        if expire_time <= datetime.now(timezone.utc): #type: ignore
+            db.delete(db_secret)
+            db.commit()
+            return None, 'This secret has expired.'
+
+    whitelist = (db_secret.whitelist or '').strip()
+    blacklist = (db_secret.blacklist or '').strip()
+    
+    token = request.cookies.get('session_token')
+    username = verify_access_token(token) if token else None
+
+    if whitelist:
+        allowed_usernames = [u.strip() for u in db_secret.whitelist.split(',') if u.strip()]
+        if not username or username not in allowed_usernames:
+            return None, 'Access denied.'
+
+    elif blacklist:
+        disallowed_usernames = [u.strip() for u in db_secret.blacklist.split(',') if u.strip()]
+        if username and username in disallowed_usernames:
+            return None, 'Access denied.'
+
+    return db_secret, None
+
 @app.get('/', response_class=HTMLResponse)
 def home(request: Request):
     authorized = is_auth(request)
@@ -112,113 +147,37 @@ def share_secret(
 @app.get('/secret/{secret_id}', response_class=HTMLResponse)
 def view_secret(request: Request, secret_id: str, db: Session = Depends(get_db)):
     authorized = is_auth(request)
-
-    db_secret = db.query(models.Secret).filter(models.Secret.id == secret_id).first()
-
-    if not db_secret:
-        template = template_env.get_template('view.html')
-        return template.render(request=request, error='This secret has already been destroyed or never existed!', authorized=authorized, dark_mode=is_dark_mode(request))
-
-    expire_time = db_secret.expires_at
-
-    if expire_time is not None:
-        if expire_time.tzinfo is None:
-            expire_time = expire_time.replace(tzinfo=timezone.utc)
-
-        if expire_time <= datetime.now(timezone.utc): #type: ignore
-            db.delete(db_secret)
-            db.commit()
-            template = template_env.get_template('view.html')
-            return template.render(request=request, error='This secret has expired.', authorized=authorized, dark_mode=is_dark_mode(request))
-
-    whitelist = (db_secret.whitelist or '').strip()
-    blacklist = (db_secret.blacklist or '').strip()
-
-    hashed_password = db_secret.hashed_password
-
-    token = request.cookies.get('session_token')
-    username = verify_access_token(token) if token else None
-
-    allowed = True
-
-    if whitelist:
-        allowed_usernames = [u.strip() for u in db_secret.whitelist.split(',') if u.strip()]
-        if not username or username not in allowed_usernames:
-            allowed = False
-
-    elif blacklist:
-        disallowed_usernames = [u.strip() for u in db_secret.blacklist.split(',') if u.strip()]
-        if username and username in disallowed_usernames:
-            allowed = False
-
-    if not allowed:
-        template = template_env.get_template('view.html')
-        return template.render(request=request, error='Access denied.', authorized=authorized, dark_mode=is_dark_mode(request))
-
-    if hashed_password: #type: ignore
-        template = template_env.get_template('view.html')
-        return template.render(request=request, show_password_form=True, authorized=authorized, dark_mode=is_dark_mode(request))
-
-    revealed_text = db_secret.secret_text
-    db.delete(db_secret)
-    db.commit()
-
-    decrypted_text = fernet.decrypt(revealed_text).decode('utf-8') #type: ignore
+    dark_mode = is_dark_mode(request)
 
     template = template_env.get_template('view.html')
-    return template.render(request=request, secret_text=decrypted_text, authorized=authorized, dark_mode=is_dark_mode(request))
+
+    db_secret, error = validate_secret(request, secret_id, db)
+    if error:
+        return template.render(request=request, error=error, authorized=authorized, dark_mode=dark_mode)
+
+    return template.render(request=request, show_confirm=True, authorized=authorized, dark_mode=is_dark_mode(request))
 
 @app.post('/secret/{secret_id}', response_class=HTMLResponse)
-def enter_secret_password(request: Request, secret_id: str, password: str = Form(...), db: Session = Depends(get_db)):
+def enter_secret_password(request: Request, secret_id: str, password: Optional[str] = Form(None), db: Session = Depends(get_db)):
     authorized = is_auth(request)
+    dark_mode = is_dark_mode(request)
 
-    db_secret = db.query(models.Secret).filter(models.Secret.id == secret_id).first()
+    template = template_env.get_template('view.html')
 
-    if not db_secret:
-        template = template_env.get_template('view.html')
-        return template.render(request=request, error='This secret has already been destroyed or never existed!', authorized=authorized, dark_mode=is_dark_mode(request))
+    db_secret, error = validate_secret(request, secret_id, db)
+    if error:
+        return template.render(request=request, error=error, authorized=authorized, dark_mode=dark_mode)
 
-    expire_time = db_secret.expires_at
+    hashed_password = db_secret.hashed_password #type: ignore
 
-    if expire_time is not None:
-        if expire_time.tzinfo is None:
-            expire_time = expire_time.replace(tzinfo=timezone.utc)
+    if hashed_password: #type: ignore
+        if password is None:
+            return template.render(request=request, show_password_form=True, authorized=authorized, dark_mode=dark_mode)
 
-        if expire_time <= datetime.now(timezone.utc): #type: ignore
-            db.delete(db_secret)
-            db.commit()
-            template = template_env.get_template('view.html')
-            return template.render(request=request, error='This secret has expired.', authorized=authorized, dark_mode=is_dark_mode(request))
+        if not verify_password(password, hashed_password): #type: ignore
+            return template.render(request=request, error='Incorrect password.', show_password_form=True, authorized=authorized, dark_mode=dark_mode)
 
-    whitelist = (db_secret.whitelist or '').strip()
-    blacklist = (db_secret.blacklist or '').strip()
-
-    hashed_password = db_secret.hashed_password
-
-    token = request.cookies.get('session_token')
-    username = verify_access_token(token) if token else None
-
-    allowed = True
-
-    if whitelist:
-        allowed_usernames = [u.strip() for u in db_secret.whitelist.split(',') if u.strip()]
-        if not username or username not in allowed_usernames:
-            allowed = False
-
-    elif blacklist:
-        disallowed_usernames = [u.strip() for u in db_secret.blacklist.split(',') if u.strip()]
-        if username and username in disallowed_usernames:
-            allowed = False
-
-    if not allowed:
-        template = template_env.get_template('view.html')
-        return template.render(request=request, error='Access denied.', authorized=authorized, dark_mode=is_dark_mode(request))
-
-    if hashed_password and not verify_password(password, hashed_password): #type: ignore
-        template = template_env.get_template('view.html')
-        return template.render(request=request, error='Incorrect password.', show_password_form=True, authorized=authorized, dark_mode=is_dark_mode(request))
-
-    revealed_text = db_secret.secret_text
+    revealed_text = db_secret.secret_text #type: ignore
     db.delete(db_secret)
     db.commit()
 
