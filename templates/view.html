@@ -6,7 +6,16 @@
 <h2 style="color: red;">{{ error }}</h2>
 {% endif %}
 
-{% if show_password_form %}
+{% if show_confirm %}
+<div class="confirm_box">
+    <p><strong>⚠️ Are you sure you want to open this secret?</strong></p>
+    <p>Data will be shown only once and completely wiped out after pressing the button.</p>
+    <form method="POST">
+        <input type="hidden" name="confirm" value="true">
+        <button type="submit">Show secret</button>
+    </form>
+</div>
+{% elif show_password_form %}
 <form method="POST">
     <label for="password">Enter password to View Secret:</label><br>
     <input type="password" id="password" name="password" required placeholder="Secret password">
